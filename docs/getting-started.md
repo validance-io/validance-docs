@@ -2,14 +2,15 @@
 
 This page walks you through your first Validance workflow. By the end you will have registered a workflow, uploaded an input file, triggered a run, retrieved the run record, and verified the audit chain.
 
-About fifteen minutes. Uses Validance's hosted evaluation environment at `api.validance.io`, so there is nothing to install.
+About fifteen minutes. Uses Validance's hosted evaluation environment at `api.validance.io`, so there is nothing to install. The endpoint requires credentials; see the note below.
 
-!!! note "Pre-GA evaluation"
-    Validance is pre-GA. The hosted endpoint at `api.validance.io` is open to evaluation traffic without authentication. If you plan to run workloads beyond a quick walkthrough, contact [wiktor.lisowski@validance.io](mailto:wiktor.lisowski@validance.io) to discuss production access.
+!!! note "Pre-GA evaluation, credentials required"
+    Validance is pre-GA. The hosted endpoint at `api.validance.io` requires credentials: every request needs HTTP basic authentication, and unauthenticated requests are refused with `401`. Request evaluation access from [wiktor.lisowski@validance.io](mailto:wiktor.lisowski@validance.io), which is also the address for discussing production access.
 
 ## What you need
 
 - `curl` and a terminal, or any HTTP client
+- Evaluation credentials for `api.validance.io` (see the note above)
 - About fifteen minutes
 - A small text file to use as workflow input
 
@@ -17,15 +18,20 @@ About fifteen minutes. Uses Validance's hosted evaluation environment at `api.va
 
 ```bash
 export VALIDANCE_API_URL="https://api.validance.io"
+export VALIDANCE_API_USER="<your username>"
+export VALIDANCE_API_PASSWORD="<your password>"
 ```
 
-Check the endpoint is reachable:
+Check the endpoint is reachable and your credentials work:
 
 ```bash
-curl -s "$VALIDANCE_API_URL/api/health"
+curl -s -u "$VALIDANCE_API_USER:$VALIDANCE_API_PASSWORD" \
+     "$VALIDANCE_API_URL/api/health"
 ```
 
-You should get a JSON response with `"status":"healthy"`.
+You should get a JSON response with `"status":"healthy"`. A `401` means the credentials were
+not accepted; a response with no body usually means the header never arrived, so check the
+shell quoting. Every command from here on carries the same `-u` flag.
 
 ## Step 1: Define a workflow
 
@@ -67,6 +73,7 @@ It is small on purpose; the goal is to see the full evidence chain end to end, n
 
 ```bash
 curl -X POST \
+     -u "$VALIDANCE_API_USER:$VALIDANCE_API_PASSWORD" \
      -H "Content-Type: application/json" \
      -d @hello.json \
      "$VALIDANCE_API_URL/api/workflows"
@@ -82,6 +89,7 @@ It also includes an `action`, which is `created` the first time. Registering the
 echo "hello world" > sample.txt
 
 curl -X POST \
+     -u "$VALIDANCE_API_USER:$VALIDANCE_API_PASSWORD" \
      -F "file=@sample.txt" \
      "$VALIDANCE_API_URL/api/files/upload"
 ```
@@ -97,6 +105,7 @@ Substitute the `uri` from Step 3:
 
 ```bash
 curl -X POST \
+     -u "$VALIDANCE_API_USER:$VALIDANCE_API_PASSWORD" \
      -H "Content-Type: application/json" \
      -d '{
        "input_files": [
@@ -119,7 +128,8 @@ The run itself progresses through `pending` → `running` → `success` (or `fai
 Poll the run record, addressed by the `workflow_hash` from Step 4:
 
 ```bash
-curl -s "$VALIDANCE_API_URL/api/runs/<workflow_hash>"
+curl -s -u "$VALIDANCE_API_USER:$VALIDANCE_API_PASSWORD" \
+     "$VALIDANCE_API_URL/api/runs/<workflow_hash>"
 ```
 
 (The run hash addresses everything in Validance: this record, the files, the logs, and the audit trail you will query next. If you only know the workflow's name, `GET /api/workflows/hello.hashing/status` returns its latest run.) Once the workflow `status` reaches `success`, you have a completed run record including:
@@ -138,7 +148,8 @@ The `definition_hash` you saw at registration is bound to this run. Container im
 One call returns every audit event of the run, merged in chronological order. Substitute your `workflow_hash`:
 
 ```bash
-curl -s "$VALIDANCE_API_URL/api/audit/<workflow_hash>"
+curl -s -u "$VALIDANCE_API_USER:$VALIDANCE_API_PASSWORD" \
+     "$VALIDANCE_API_URL/api/audit/<workflow_hash>"
 ```
 
 The response contains `entity_id`, `entity_type: "workflow"`, `aggregate: true`, `total_events`, and an `events` array: the run's story, compiled automatically at run time as each event happened. For this run the sequence reads:
@@ -198,7 +209,8 @@ Anchoring the same endpoint on a task hash returns just that task's slice. Ancho
 Every event is hash-chained to its predecessors, in a global chain (system-wide) and a per-entity chain (this run, this task, this file use). Verification recomputes the hashes and walks the chains:
 
 ```bash
-curl -s "$VALIDANCE_API_URL/api/audit/<workflow_hash>/verify"
+curl -s -u "$VALIDANCE_API_USER:$VALIDANCE_API_PASSWORD" \
+     "$VALIDANCE_API_URL/api/audit/<workflow_hash>/verify"
 ```
 
 Response (abridged; one record per entity in the run, including each file use):
@@ -222,7 +234,8 @@ Response (abridged; one record per entity in the run, including each file use):
 For the system-wide check (every event the engine has ever recorded, one chain), use the anchor-less form:
 
 ```bash
-curl -s "$VALIDANCE_API_URL/api/audit/verify"
+curl -s -u "$VALIDANCE_API_USER:$VALIDANCE_API_PASSWORD" \
+     "$VALIDANCE_API_URL/api/audit/verify"
 ```
 
 ## What you have just demonstrated
@@ -243,7 +256,7 @@ In the records above, all captured automatically:
 | Complete run trail, one call | `GET /api/audit/<workflow_hash>` (Step 6): merged, chronological, no client-side assembly |
 | Tamper-evident record | `verify` endpoints (Step 7): per-run `all_intact` and global chain verification |
 
-You produced this in seven HTTP calls without any QA-side instrumentation. It is the substrate the [Regulatory mapping](compliance/regulatory-mapping.md) page describes in clause-by-clause terms.
+You produced this in seven authenticated HTTP calls without any QA-side instrumentation. It is the substrate the [Regulatory mapping](compliance/regulatory-mapping.md) page describes in clause-by-clause terms.
 
 ## Where to go next
 

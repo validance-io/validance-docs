@@ -52,7 +52,7 @@ Validance does not satisfy this today, and the gap is worth stating precisely ra
 
 Audit events carry an actor field, but its value is a system identity rather than a person: the engine sets it according to the entry path, so API-triggered work is attributed to the API, not to whoever called it. Triggering a run accepts no caller identity at all.
 
-One surface is different, and it needs the sharper warning rather than the softer one. Resolving an approval accepts a decider, which is stored with the decision and appears in the audit trail. But it is a free string, nothing authenticates it, and it falls back to the literal `api` when omitted. Since the API enforces no authentication, an anonymous caller can resolve a gate and have the trail name whoever they typed. Treat that field as a claim recorded, never as attribution established: it is weaker than an empty field, because it reads like evidence.
+One surface is different, and it needs the sharper warning rather than the softer one. Resolving an approval accepts a decider, which is stored with the decision and appears in the audit trail. But it is a free string, nothing authenticates it, and it falls back to the literal `api` when omitted. The decider name is unconnected to the credential that made the call, so any caller who can reach the endpoint can resolve a gate and have the trail name whoever they typed. Treat that field as a claim recorded, never as attribution established: it is weaker than an empty field, because it reads like evidence.
 
 In practice: the *when*, the *what*, and the *on which data* of clause 12.4 are recorded. The *who* is recorded at system granularity only. If your intended use needs named-operator attribution inside the engine's own records, Validance is not sufficient for that on its own today. Either the system that fronts Validance has to hold that attribution, or it is carried as an open item in your validation. Verified operator identity is on the roadmap.
 
@@ -114,5 +114,3 @@ The clauses mapped above are the pharma-side GMP and FDA records rules. If you a
 | FDA Computer Software Assurance for Production and Quality Management System Software (February 2026) | [FDA](https://www.fda.gov/regulatory-information/search-fda-guidance-documents/computer-software-assurance-production-and-quality-system-software) |
 | FDA Data Integrity and Compliance With Drug CGMP — Q&A (2018) | [FDA](https://www.fda.gov/media/119267/download) |
 | EudraLex Volume 4, Annex 11 — Computerised Systems | [EU Health](https://health.ec.europa.eu/system/files/2016-11/annex11_01-2011_en_0.pdf) |
-
-Every source listed here is quoted or cited somewhere above; nothing is listed as general background. Quotations are verbatim from these sources. Annex 11 is written in "should" voice throughout and is quoted that way here.
