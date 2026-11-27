@@ -20,16 +20,55 @@ A workflow can be authored two ways:
 
 Both produce the same artefact: a JSON workflow definition that you register with the engine.
 
+## Execution order and concurrency
+
+The engine derives execution order from the graph. It groups tasks into
+dependency levels by topological sort: a task sits at the first level where
+everything it declares in `depends_on` has already completed.
+
+Tasks at the same level **may** run at the same time, but only if they opt in
+with `parallel=True`. Without the flag they run one at a time, even where the
+graph would permit concurrency:
+
+```python
+# Same level, both opted in, so these two run concurrently
+Task(name="check_schema",  command="...", depends_on=["extract"], parallel=True)
+Task(name="check_quality", command="...", depends_on=["extract"], parallel=True)
+
+# Waits for both
+Task(name="load", command="...", depends_on=["check_schema", "check_quality"])
+```
+
+Sequential is the default because concurrency is not always safe: tasks may
+contend for memory, a licence seat, or a shared resource the graph knows
+nothing about. Opting in is a statement that this task is safe to run beside
+its peers.
+
+Declaration order is not execution order and carries no meaning. The graph
+determines order, and two definitions that declare the same tasks in different
+sequences are the same workflow with the same identity.
+
 ## Identity
 
 Every registered workflow has a `definition_hash`: a SHA-256 over the canonical JSON form of its definition. The hash is the workflow's identity, and it changes if and only if the definition changes.
 
+"Canonical" is what makes that claim hold. The same definition always produces
+the same bytes, because the form is normalised before hashing: object keys are
+sorted, whitespace is fixed, fields left at their default are omitted, tasks
+are ordered by dependency rather than by how they were declared, and
+list-valued fields whose order carries no meaning are sorted. So two clients
+that describe the same workflow differently, in key order, in indentation, in
+the sequence they list tasks, still arrive at one identity.
+
 This means:
 
-- Two workflows with the same hash are byte-equivalent definitions
+- Two workflows with the same hash are the same definition
 - Updating a workflow produces a new hash
 - "What ran on this date" is an exact, content-addressable answer
 - Change detection between two definitions reduces to hash comparison
+
+Formatting a definition differently does not create a new workflow. Changing
+what it declares does.
 
 Every run records the `definition_hash` of the definition that produced it, so the linkage from a recorded outcome back to the exact definition is unambiguous even after the workflow has been updated.
 

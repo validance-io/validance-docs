@@ -32,11 +32,18 @@ Every task runs in its own container. The image is part of the task definition, 
 
 ## Inputs
 
-A task's inputs can be:
+The `inputs` mapping is keyed by the filename the task will read inside its
+container, and valued by where that file comes from:
 
-- **Files** staged into the container before execution
-- **Parameters** passed at workflow trigger time
-- **References to other task outputs**, using `@task_name:output_key` syntax
+| Source form | Meaning |
+|---|---|
+| `@task_name:output_key` | An output file of an earlier task. The key is the name in that task's `output_files`, not the filename |
+| `${parameter_name}` | A parameter supplied at trigger time, which must resolve to a storage URI |
+| A storage URI | A location read directly. Which schemes are available depends on the deployment |
+
+The key is the name in the producing task's `output_files`, which is worth
+stating because it is the common mistake: `@prepare:cleaned_data` refers to the
+declared key `cleaned_data`, not to the file `cleaned.csv` it happens to name.
 
 The engine resolves references at execution time and stages files into the container. Resolution is fail-closed: if a declared input cannot be resolved, the task does not execute and the run records why. A real failure message from the engine reads `task 'extract' declares 1 input(s) that could not be resolved; refusing to execute without them`.
 
@@ -49,6 +56,48 @@ A task declares its outputs explicitly. The engine:
 - Validates that declared outputs are present, and fails the task if a declared output is missing
 
 Implicit outputs, meaning files the task happens to leave behind without declaring them, are not part of the recorded evidence. The contract is the declaration.
+
+## Passing values between tasks
+
+Files move through `inputs`. Scalar values move through the environment.
+
+A task writes the variables it declared in `output_vars` to a file named
+`_validance_vars.json` in its working directory:
+
+```python
+import json
+
+with open("_validance_vars.json", "w") as f:
+    json.dump({"total_rows": 1024, "accuracy": 0.95, "passed": True}, f)
+```
+
+The engine reads that file when the task completes and validates each value
+against its declared type. The permitted types are `str`, `int`, `float`,
+`bool` and `json`. A value that does not match its declaration fails the task.
+
+Accumulated values are then injected into later containers as environment
+variables, named `CTX_{TASK_NAME}_{VARIABLE_NAME}` for a task output and
+`CTX_{PARAMETER_NAME}` for a trigger parameter:
+
+```python
+import os
+
+model      = os.environ["CTX_MODEL_VERSION"]        # trigger parameter
+row_count  = int(os.environ["CTX_COUNT_ROW_COUNT"]) # output of task "count"
+```
+
+**The context is broadcast.** Every task sees all accumulated values, from the
+trigger parameters and from every task that has completed, not only from the
+tasks it declares in `depends_on`. A task does not declare which values it
+consumes; it reads the environment variables it needs.
+
+That asymmetry is worth knowing when reading evidence. `depends_on` constrains
+execution order and `inputs` records file lineage, but a value read from the
+environment is not a declared dependency. Where a consumed value needs to be
+part of the recorded contract, pass the producing file through `inputs` as well.
+
+Use `environment` for values fixed at definition time, and `CTX_*` for values
+that only exist once the run is under way.
 
 ## Resource constraints
 

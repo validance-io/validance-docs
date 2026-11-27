@@ -48,13 +48,13 @@ The sentence QA readers most often expect to find under clause 9 is in clause 12
 
 > "Management systems for data and for documents should be designed to record the identity of operators entering, changing, confirming or deleting data including date and time."
 
-Validance does not satisfy this today, and the gap is worth stating precisely rather than softening.
+Current state: the actor is the system, and verified operator identity is in design.
 
-Audit events carry an actor field, but its value is a system identity rather than a person: the engine sets it according to the entry path, so API-triggered work is attributed to the API, not to whoever called it. Triggering a run accepts no caller identity at all.
+- The actor field on an audit event holds a system identity, set by the entry path. API-triggered work is recorded as the API.
+- Triggering a run accepts no caller identity.
+- Resolving an approval accepts a `decided_by` string, which is stored and appears in the trail. It is not authenticated, is not derived from the credential that made the call, and defaults to `api` when omitted.
 
-One surface is different, and it needs the sharper warning rather than the softer one. Resolving an approval accepts a decider, which is stored with the decision and appears in the audit trail. But it is a free string, nothing authenticates it, and it falls back to the literal `api` when omitted. The decider name is unconnected to the credential that made the call, so any caller who can reach the endpoint can resolve a gate and have the trail name whoever they typed. Treat that field as a claim recorded, never as attribution established: it is weaker than an empty field, because it reads like evidence.
-
-In practice: the *when*, the *what*, and the *on which data* of clause 12.4 are recorded. The *who* is recorded at system granularity only. If your intended use needs named-operator attribution inside the engine's own records, Validance is not sufficient for that on its own today. Either the system that fronts Validance has to hold that attribution, or it is carried as an open item in your validation. Verified operator identity is on the roadmap.
+Of clause 12.4, the *when*, the *what* and the *on which data* are recorded; the *who* is recorded at system granularity. Where your intended use needs named-operator attribution inside the engine's own records, that attribution comes from the system that fronts Validance, or is carried as an open item in your validation.
 
 ### Workflow definition under change control (Annex 11 §10)
 
